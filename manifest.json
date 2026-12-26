@@ -1,11 +1,11 @@
 {
   "name": "구름놀이터",
   "short_name": "구름놀이터",
-  "description": "비행기 모드에서도 즐기는 소설과 2인 게임",
+  "description": "비행기 모드에서도 즐기는 2인 게임 모음",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#1b2a4a",
-  "theme_color": "#1b2a4a",
+  "background_color": "#3b92e0",
+  "theme_color": "#2a78c4",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

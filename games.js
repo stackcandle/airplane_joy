@@ -3,27 +3,38 @@ const $el = (html) => { const d = document.createElement('div'); d.innerHTML = h
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-/* ---------- 틱택토 / 오목 (같은 엔진) ---------- */
-function lineGame(size, need, name) {
+/* ---------- 오목 ---------- */
+function omokGame() {
+  const size = 15, need = 5, stars = [[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]];
   return {
-    name,
+    name: '오목',
     mount(root, exit) {
-      let board, turn, over, timerWins = { X: 0, O: 0 };
-      const wrap = $el(`<div><div class="big" id="msg"></div><div class="board" id="b"></div>
-        <div class="row"><button class="btn" id="re">다시 하기</button><button class="btn ghost" id="ex">나가기</button></div>
-        <p class="sub" id="score"></p></div>`);
+      let board, turn, over, last = -1; const wins = { B: 0, W: 0 };
+      const wrap = $el(`<div class="omok">
+        <div class="omok-top"><div class="omok-msg" id="msg"></div><div class="omok-score" id="score"></div></div>
+        <div class="omok-board"><div class="omok-grid" id="grid"></div></div>
+        <div class="omok-btns"><button class="btn" id="re">다시 하기</button><button class="btn ghost" id="ex">나가기</button></div></div>`);
       root.append(wrap);
-      const b = wrap.querySelector('#b'), msg = wrap.querySelector('#msg');
-      const px = Math.min(window.innerWidth - 32, 460), cs = Math.floor((px - (size - 1) * 4) / size);
-      b.style.gridTemplateColumns = `repeat(${size}, ${cs}px)`;
-      const mark = (v) => (v === 'X' ? (size > 3 ? '●' : 'X') : (size > 3 ? '○' : 'O'));
+      const grid = wrap.querySelector('#grid'), msg = wrap.querySelector('#msg'), scoreEl = wrap.querySelector('#score');
+      const px = Math.min(window.innerWidth - 20, window.innerHeight - 250, 600), cs = Math.max(18, Math.floor(px / (size + 1.2)));
+      const pad = Math.round(cs * 0.6);
+      wrap.querySelector('.omok-board').style.padding = pad + 'px';
+      grid.style.gridTemplateColumns = `repeat(${size}, ${cs}px)`;
+      grid.style.setProperty('--cs', cs + 'px');
+      const name = (v) => (v === 'B' ? '흑' : '백');
+      const stone = (v) => `<span class="st ${v}"></span>`;
+      const score = () => (scoreEl.textContent = `흑 ${wins.B}승 · 백 ${wins.W}승`);
       function reset() {
-        board = Array(size * size).fill(''); turn = 'X'; over = false; b.innerHTML = '';
+        board = Array(size * size).fill(''); turn = 'B'; over = false; last = -1; grid.innerHTML = '';
         for (let i = 0; i < size * size; i++) {
-          const c = document.createElement('button'); c.className = 'cell'; c.style.cssText = `width:${cs}px;height:${cs}px;font-size:${cs * 0.6}px`;
-          c.onclick = () => play(i, c); b.append(c);
+          const r = Math.floor(i / size), c = i % size, b = document.createElement('button');
+          b.className = 'pt' + (stars.some(([sr, sc]) => sr === r && sc === c) ? ' star' : '');
+          const hx = c === 0 ? ['100% 50%', '50% 1.5px'] : c === size - 1 ? ['0% 50%', '50% 1.5px'] : ['50% 50%', '100% 1.5px'];
+          const vy = r === 0 ? ['50% 100%', '1.5px 50%'] : r === size - 1 ? ['50% 0%', '1.5px 50%'] : ['50% 50%', '1.5px 100%'];
+          b.style.backgroundPosition = `${hx[0]},${vy[0]}`; b.style.backgroundSize = `${hx[1]},${vy[1]}`;
+          b.onclick = () => play(i, b); grid.append(b);
         }
-        msg.textContent = `${mark('X')} 차례`; wrap.querySelector('#score').textContent = `● ${timerWins.X}승 · ○ ${timerWins.O}승`;
+        msg.innerHTML = `${stone('B')} 흑 차례`; score();
       }
       function win(i) {
         const v = board[i], x = i % size, y = Math.floor(i / size);
@@ -37,12 +48,13 @@ function lineGame(size, need, name) {
         }
         return false;
       }
-      function play(i, c) {
+      function play(i, b) {
         if (over || board[i]) return;
-        board[i] = turn; c.textContent = mark(turn); c.classList.add(turn);
-        if (win(i)) { over = true; timerWins[turn]++; msg.textContent = `${mark(turn)} 승리!`; wrap.querySelector('#score').textContent = `● ${timerWins.X}승 · ○ ${timerWins.O}승`; return; }
+        if (last >= 0) grid.children[last].classList.remove('last');
+        board[i] = turn; b.classList.add(turn, 'last'); last = i;
+        if (win(i)) { over = true; wins[turn]++; msg.innerHTML = `${stone(turn)} ${name(turn)} 승리!`; score(); return; }
         if (board.every(Boolean)) { over = true; msg.textContent = '무승부'; return; }
-        turn = turn === 'X' ? 'O' : 'X'; msg.textContent = `${mark(turn)} 차례`;
+        turn = turn === 'B' ? 'W' : 'B'; msg.innerHTML = `${stone(turn)} ${name(turn)} 차례`;
       }
       wrap.querySelector('#re').onclick = reset; wrap.querySelector('#ex').onclick = exit; reset();
     }
@@ -142,18 +154,19 @@ const airhockey = {
   name: '에어하키',
   mount(root, exit) {
     const W = 360, H = 600, PR = 30, UR = 15, GOAL = 140, WIN = 7;
-    const s = $el(`<div class="split" style="background:#0b1a2e"><div id="box" style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0"><canvas id="cv"></canvas></div><div class="mid"><span>먼저 ${WIN}점을 내면 승리</span><button id="ex">나가기</button></div></div>`);
+    const s = $el(`<div class="split arcade"><div class="arcade-title">AIR HOCKEY</div><div id="box" style="flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:6px"><canvas id="cv"></canvas></div><div class="mid"><span>먼저 ${WIN}점을 내면 승리</span><button id="ex">나가기</button></div></div>`);
     root.append(s);
     const cv = s.querySelector('#cv'), g = cv.getContext('2d'), box = s.querySelector('#box');
     const dpr = window.devicePixelRatio || 1;
     function fit() {
-      const sc = Math.min(box.clientWidth / W, box.clientHeight / H);
+      const sc = Math.min((box.clientWidth - 12) / W, (box.clientHeight - 12) / H);
       cv.style.width = W * sc + 'px'; cv.style.height = H * sc + 'px'; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     fit(); window.addEventListener('resize', fit);
     const pad = [{ x: W / 2, y: 90, vx: 0, vy: 0, id: null }, { x: W / 2, y: H - 90, vx: 0, vy: 0, id: null }]; // 0 위, 1 아래
-    const score = [0, 0]; let puck, msg = '', pause = 0, over = false, raf, last = 0;
-    function serve(dir) { puck = { x: W / 2, y: H / 2, vx: (Math.random() - 0.5) * 4, vy: dir * 4 }; }
+    const score = [0, 0], COL = ['#ff3d81', '#2de2ff'];
+    let puck, msg = '', pause = 0, over = false, raf, last = 0, flash = 0, flashWho = 0; const trail = [];
+    function serve(dir) { puck = { x: W / 2, y: H / 2, vx: (Math.random() - 0.5) * 4, vy: dir * 4 }; trail.length = 0; }
     serve(1);
     const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
     function move(p, who) {
@@ -183,30 +196,55 @@ const airhockey = {
       for (const q of pad) {
         if (q.tx !== undefined) { const nx = q.x + (q.tx - q.x) * 0.5, ny = q.y + (q.ty - q.y) * 0.5; q.vx = nx - q.x; q.vy = ny - q.y; q.x = nx; q.y = ny; } else { q.vx = q.vy = 0; }
       }
+      if (flash > 0) flash--;
       if (pause > 0) { pause--; if (pause === 0) serve(puck.y < H / 2 ? -1 : 1); return; }
       if (over) return;
+      trail.push({ x: puck.x, y: puck.y }); if (trail.length > 9) trail.shift();
       puck.x += puck.vx; puck.y += puck.vy; puck.vx *= 0.995; puck.vy *= 0.995;
       if (puck.x < UR) { puck.x = UR; puck.vx = Math.abs(puck.vx); } if (puck.x > W - UR) { puck.x = W - UR; puck.vx = -Math.abs(puck.vx); }
       const inGoal = Math.abs(puck.x - W / 2) < GOAL / 2;
       if (puck.y < UR && !inGoal) { puck.y = UR; puck.vy = Math.abs(puck.vy); } if (puck.y > H - UR && !inGoal) { puck.y = H - UR; puck.vy = -Math.abs(puck.vy); }
       pad.forEach(hit);
       if (puck.y < -UR || puck.y > H + UR) {
-        const who = puck.y < 0 ? 1 : 0; score[who]++;
-        if (score[who] >= WIN) { over = true; msg = (who === 0 ? '위' : '아래') + ' 플레이어 승리! 화면을 누르면 다시 시작'; }
-        else { msg = ''; pause = 60; puck.vx = puck.vy = 0; puck.y = who === 1 ? 0 : H; puck.x = W / 2; puck.y = who === 1 ? H / 2 - 60 : H / 2 + 60; }
+        const who = puck.y < 0 ? 1 : 0; score[who]++; flash = 45; flashWho = who;
+        if (score[who] >= WIN) { over = true; msg = (who === 0 ? '위' : '아래') + ' 플레이어 승리!'; }
+        else { msg = ''; pause = 60; puck.vx = puck.vy = 0; puck.x = W / 2; puck.y = who === 1 ? H / 2 - 60 : H / 2 + 60; trail.length = 0; }
       }
     }
+    function glow(c, b) { g.shadowColor = c; g.shadowBlur = b; }
     function draw() {
-      g.clearRect(0, 0, W, H); g.fillStyle = '#10304f'; g.fillRect(0, 0, W, H);
-      g.strokeStyle = '#5fa8d3'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, W - 3, H - 3);
-      g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke(); g.beginPath(); g.arc(W / 2, H / 2, 50, 0, 7); g.stroke();
-      g.fillStyle = '#0b1a2e'; g.fillRect((W - GOAL) / 2, 0, GOAL, 4); g.fillRect((W - GOAL) / 2, H - 4, GOAL, 4);
-      g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.18)';
-      g.save(); g.translate(W / 2, H / 2 - 60); g.rotate(Math.PI); g.fillText(score[0], 0, 0); g.restore(); g.fillText(score[1], W / 2, H / 2 + 100);
-      [['#ef476f', pad[0]], ['#4cc9f0', pad[1]]].forEach(([c, q]) => { g.fillStyle = c; g.beginPath(); g.arc(q.x, q.y, PR, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.arc(q.x, q.y, PR * 0.45, 0, 7); g.fill(); });
-      g.fillStyle = '#ffd166'; g.beginPath(); g.arc(puck.x, puck.y, UR, 0, 7); g.fill();
-      if (msg) { g.fillStyle = '#fff'; g.font = 'bold 20px sans-serif'; g.fillText(msg, W / 2, H / 2 + 7); }
-      if (!pad[0].id && !pad[1].id && score[0] + score[1] === 0) { g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '15px sans-serif'; g.fillText('각자 자기 쪽 화면을 눌러 패들을 움직이세요', W / 2, H / 2 + 30); }
+      const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#1b0a3d'); bg.addColorStop(0.5, '#0b1a4a'); bg.addColorStop(1, '#1b0a3d');
+      g.clearRect(0, 0, W, H); glow('transparent', 0); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      g.strokeStyle = 'rgba(80,160,255,.09)'; g.lineWidth = 1; g.beginPath();
+      for (let x = 0; x <= W; x += 30) { g.moveTo(x, 0); g.lineTo(x, H); } for (let y = 0; y <= H; y += 30) { g.moveTo(0, y); g.lineTo(W, y); } g.stroke();
+      // 코트 외곽선과 중앙선
+      glow('#00e5ff', 16); g.strokeStyle = '#00e5ff'; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
+      glow('#ff2bd6', 12); g.strokeStyle = '#ff2bd6'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
+      g.beginPath(); g.arc(W / 2, H / 2, 52, 0, 7); g.stroke();
+      // 골문
+      glow('transparent', 0); g.fillStyle = '#05010f'; g.fillRect((W - GOAL) / 2, 0, GOAL, 6); g.fillRect((W - GOAL) / 2, H - 6, GOAL, 6);
+      glow('#ffd166', 14); g.fillStyle = '#ffd166';
+      for (const x of [(W - GOAL) / 2, (W + GOAL) / 2]) for (const y of [3, H - 3]) { g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); }
+      // 점수
+      glow('#ffffff', 18); g.font = 'bold 64px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.28)';
+      g.save(); g.translate(W / 2, H / 2 - 70); g.rotate(Math.PI); g.fillText(score[0], 0, 0); g.restore(); g.fillText(score[1], W / 2, H / 2 + 112);
+      // 퍽 잔상과 퍽
+      glow('transparent', 0);
+      trail.forEach((t, i) => { g.fillStyle = `rgba(255,209,102,${(i / trail.length) * 0.35})`; g.beginPath(); g.arc(t.x, t.y, UR * (0.5 + i / trail.length * 0.5), 0, 7); g.fill(); });
+      glow('#ffd166', 20); g.fillStyle = '#ffe28a'; g.beginPath(); g.arc(puck.x, puck.y, UR, 0, 7); g.fill();
+      // 패들
+      pad.forEach((q, i) => {
+        glow(COL[i], 22); const rg = g.createRadialGradient(q.x - 8, q.y - 8, 4, q.x, q.y, PR);
+        rg.addColorStop(0, '#fff'); rg.addColorStop(0.35, COL[i]); rg.addColorStop(1, i ? '#0a5c78' : '#8a1442');
+        g.fillStyle = rg; g.beginPath(); g.arc(q.x, q.y, PR, 0, 7); g.fill();
+        glow('transparent', 0); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.beginPath(); g.arc(q.x, q.y, PR * 0.5, 0, 7); g.stroke();
+      });
+      glow('transparent', 0);
+      // 득점 번쩍임
+      if (flash > 0) { g.fillStyle = COL[flashWho]; g.globalAlpha = (flash / 45) * 0.28; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+        if (!over) { glow(COL[flashWho], 20); g.fillStyle = '#fff'; g.font = 'bold 44px sans-serif'; g.fillText('GOAL!', W / 2, H / 2 + 14); glow('transparent', 0); } }
+      if (msg) { glow('#fff', 18); g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.fillText(msg, W / 2, H / 2 - 4); g.font = '15px sans-serif'; g.fillText('화면을 누르면 다시 시작', W / 2, H / 2 + 24); glow('transparent', 0); }
+      if (!pad[0].id && !pad[1].id && score[0] + score[1] === 0) { g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '15px sans-serif'; g.fillText('각자 자기 쪽 화면을 눌러 패들을 움직이세요', W / 2, H / 2 + 34); }
     }
     function loop(t) { const dt = Math.min(3, (t - last) / 16.67 || 1); last = t; for (let i = 0; i < Math.max(1, Math.round(dt)); i++) step(); draw(); raf = requestAnimationFrame(loop); }
     raf = requestAnimationFrame(loop);
@@ -215,6 +253,6 @@ const airhockey = {
 };
 
 const GAMES = {
-  versus: [lineGame(15, 5, '오목'), airhockey, reaction],
+  versus: [omokGame(), airhockey, reaction],
   party: [liar, chosungQuiz]
 };
